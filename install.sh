@@ -73,7 +73,16 @@ docker build "${build_flags[@]}" \
 mkdir -p certificates output
 
 echo "==> Starte Signieren/Installation"
+# Host-Netz (Linux): Container nutzt direkt die LAN-IP des Hosts -> genau die IP,
+# die im Developer Mode des TVs als "Host PC IP" eingetragen ist. Kein NAT, keine
+# Kollision des Docker-Bridge-Netzes mit dem Heimnetz.
+DOCKER_NETWORK="${DOCKER_NETWORK:-host}"
+net_args=()
+[ "$DOCKER_NETWORK" != "bridge" ] && net_args=(--network "$DOCKER_NETWORK")
+echo "    Docker-Netz: $DOCKER_NETWORK"
+
 docker run --rm -it --platform linux/amd64 \
+  "${net_args[@]}" \
   --ulimit nofile=1024:65536 \
   -v "$PWD/certificates:/certificates" \
   -v "$PWD/output:/output" \

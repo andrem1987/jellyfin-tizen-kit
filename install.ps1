@@ -95,6 +95,7 @@ $outDir  = (Resolve-Path 'output').Path
 
 $runArgs = @(
     'run', '--rm', '-it', '--platform', 'linux/amd64',
+    '--network', (Get-Cfg 'DOCKER_NETWORK' 'bridge'),
     '--ulimit', 'nofile=1024:65536',
     '-v', "${certDir}:/certificates",
     '-v', "${outDir}:/output",

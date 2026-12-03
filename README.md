@@ -88,6 +88,8 @@ lässt sich nicht automatisieren, da es einen Browser-Login bei Samsung erforder
 
 | Meldung | Lösung |
 |---|---|
+| `Port 26101 ... NICHT erreichbar` | TV nach Aktivieren des Developer Mode **kalt** neu starten (Netzstecker 30 s ziehen); Firewall/VLAN prüfen. |
+| `Port 26101 ist offen, aber der TV lehnt ab` | „Host PC IP“ im Developer Mode muss die LAN-IP des Docker-Hosts sein (die Skript-Ausgabe zeigt die IPs). |
 | `Keine Verbindung zum TV` | Host-PC-IP im Developer Mode prüfen, TV kalt neu starten, Firewall/VLAN zwischen Rechner und TV prüfen (Port 26101). |
 | `install failed[118, -11] ... certificate not match` | Wird mit `AUTO_REINSTALL=1` automatisch gelöst; sonst Jellyfin am TV manuell deinstallieren. |
 | `install failed[118, -12]` / Zertifikat abgelehnt | Samsung-Zertifikat verwenden (siehe oben). |

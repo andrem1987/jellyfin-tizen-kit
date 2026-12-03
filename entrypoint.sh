@@ -244,10 +244,25 @@ fi
 ###########################################################################
 log "Verbinde mit TV $TV_IP"
 
-sdb start-server >/dev/null 2>&1 || true
+# 1) Ist der sdb-Port des TVs aus dem Container erreichbar?
+if timeout 4 bash -c "exec 3<>/dev/tcp/$TV_IP/$SDB_PORT" 2>/dev/null; then
+  echo "  Port $SDB_PORT am TV ist erreichbar."
+  port_open=1
+else
+  port_open=0
+  warn "Port $SDB_PORT am TV ist NICHT erreichbar."
+fi
+
+# Lokale IPs anzeigen (bei --network host sind das die IPs des Docker-Hosts)
+local_ips="$(hostname -I 2>/dev/null || ip -4 -o addr show 2>/dev/null | awk '{print $4}' | tr '\n' ' ')"
+echo "  IPs dieses Containers/Hosts: ${local_ips:-unbekannt}"
+
+sdb kill-server >/dev/null 2>&1 || true
+sdb start-server 2>&1 | sed 's/^/  /' || true
 connected=0
 for i in 1 2 3 4 5; do
-  sdb connect "$TV_IP" >/dev/null 2>&1 || true
+  out="$(sdb connect "$TV_IP:$SDB_PORT" 2>&1 || true)"
+  echo "  sdb connect: $out"
   if sdb devices | grep -E "^${TV_IP}(:${SDB_PORT})?[[:space:]]+device" >/dev/null; then
     connected=1; break
   fi
@@ -256,11 +271,18 @@ for i in 1 2 3 4 5; do
 done
 sdb devices
 if [ "$connected" != 1 ]; then
-  die "Keine Verbindung zum TV. Prüfen:
-  - TV an und im selben Netz?
-  - Developer Mode aktiv (Apps -> 12345 eingeben)?
-  - Als 'Host PC IP' die IP DES RECHNERS eingetragen, auf dem Docker läuft?
-  - TV nach Aktivieren des Developer Mode komplett neu gestartet (Netzstecker/lang Power drücken)?"
+  if [ "$port_open" = 0 ]; then
+    die "Port $SDB_PORT am TV ($TV_IP) ist nicht erreichbar. Ursachen:
+  - Developer Mode nach dem Aktivieren nicht per Kaltstart übernommen
+    (Netzstecker 30 s ziehen oder Power-Taste halten, bis das Samsung-Logo erscheint),
+  - Firewall/VLAN-Trennung zwischen Docker-Host und TV,
+  - Docker-Netz kollidiert mit dem Heimnetz (z. B. Bridge 192.168.x.x) – dann DOCKER_NETWORK=host verwenden."
+  else
+    die "Port $SDB_PORT ist offen, aber der TV lehnt die Verbindung ab.
+  Fast immer: Die 'Host PC IP' im Developer Mode des TVs ist nicht die IP, mit der die
+  Verbindung beim TV ankommt. Das ist die LAN-IP des Rechners/Servers, auf dem Docker läuft
+  (nicht die Container-IP, nicht eine VPN-/WSL-IP). Nach dem Ändern TV kalt neu starten."
+  fi
 fi
 
 TV_NAME="$(sdb devices | awk -v ip="$TV_IP" '$1 ~ "^"ip {$1=""; $2=""; sub(/^[ \t]+/, ""); print; exit}')"

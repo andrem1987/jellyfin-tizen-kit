@@ -6,6 +6,17 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-03
+
+### Geändert
+- `install.sh` startet den Container unter Linux standardmäßig mit `--network host`, damit die
+  Verbindung beim TV mit der LAN-IP des Docker-Hosts ankommt (= „Host PC IP“ im Developer Mode).
+  Über `DOCKER_NETWORK` in `config.env` änderbar; Windows-Default bleibt `bridge`.
+- Verbindungsaufbau zum TV deutlich gesprächiger: TCP-Check auf Port 26101, Ausgabe von
+  `sdb connect`, Anzeige der lokalen IPs und gezielte Hinweise je nach Fehlerbild
+  (Port zu vs. Verbindung abgelehnt).
+- README: Fehlerbehebung um die beiden Verbindungsfälle ergänzt.
+
 ## [1.0.6] - 2026-12-03
 
 ### Behoben
@@ -98,7 +109,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...v1.0.4
