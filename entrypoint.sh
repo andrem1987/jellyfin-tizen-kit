@@ -151,6 +151,8 @@ else
     "Der TV merkt sich dieses Zertifikat. Updates müssen damit signiert sein." \
     "Geht der Ordner verloren, wird beim nächsten Update die App gelöscht und" \
     "neu installiert (Server-Login und App-Einstellungen gehen verloren)." \
+    "Notfalls Jellyfin am TV manuell löschen (Apps -> Jellyfin -> Löschen)" \
+    "und das Script erneut ausführen." \
     "" \
     "=> Ordner 'certificates' zusammen sichern (Backup, Passwortmanager o. ä.)." \
     "   Nicht ins Git-Repo committen (steht in .gitignore)."
@@ -349,8 +351,10 @@ install_app() {
 log "Installiere $WGT_NAME auf '$TV_NAME'"
 out="$(install_app)"; echo "$out"
 
+CERT_CONFLICT=0
 if ! grep -qi "successfully installed" <<<"$out"; then
-  if grep -qiE "certificate (not match|mismatch)|-11\]" <<<"$out" && [ "$AUTO_REINSTALL" = 1 ] && [ -n "$APP_ID" ]; then
+  grep -qiE "certificate (not match|mismatch)|-11\]" <<<"$out" && CERT_CONFLICT=1
+  if [ "$CERT_CONFLICT" = 1 ] && [ "$AUTO_REINSTALL" = 1 ] && [ -n "$APP_ID" ]; then
     warn "Vorhandene Jellyfin-App ist mit einem anderen Zertifikat signiert"
     warn "(z. B. weil der Ordner 'certificates' verloren ging oder die App anders installiert wurde)."
     warn "Deinstalliere $APP_ID und installiere neu (Server-Login muss danach neu eingegeben werden)."
@@ -359,7 +363,22 @@ if ! grep -qi "successfully installed" <<<"$out"; then
   fi
 fi
 
-grep -qi "successfully installed" <<<"$out" || die "Installation fehlgeschlagen – siehe Ausgabe oben (Tipps im README unter 'Fehlerbehebung')."
+if ! grep -qi "successfully installed" <<<"$out"; then
+  if [ "$CERT_CONFLICT" = 1 ]; then
+    notice_box \
+      "Jellyfin ist auf dem TV bereits mit einem ANDEREN Zertifikat installiert." \
+      "Ein Update ist damit nicht möglich$([ "$AUTO_REINSTALL" = 1 ] && echo ', automatisches Entfernen schlug fehl')." \
+      "" \
+      "Lösung – App am TV einfach löschen und neu installieren:" \
+      "  1. Am TV: Home -> Apps -> (Zahnrad) Einstellungen" \
+      "     bzw. auf der Jellyfin-Kachel Navigationstaste unten / gedrückt halten" \
+      "  2. Jellyfin auswählen -> Löschen" \
+      "  3. Dieses Script erneut ausführen" \
+      "" \
+      "Danach Server-Adresse und Login in der App neu eingeben."
+  fi
+  die "Installation fehlgeschlagen – siehe Ausgabe oben (Tipps im README unter 'Fehlerbehebung')."
+fi
 
 if [ "$LAUNCH_AFTER_INSTALL" = 1 ] && [ -n "$APP_ID" ]; then
   log "Starte Jellyfin auf dem TV"

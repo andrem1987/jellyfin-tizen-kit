@@ -92,8 +92,16 @@ Zertifikat signiert sein, sonst meldet der TV `Author certificate not match`.
 
 **Was passiert, wenn der Ordner verloren geht?** Nichts geht kaputt, aber: Mit `AUTO_REINSTALL=1`
 (Default) deinstalliert das Script die alte App und installiert sie neu – der Server-Login und
-die Einstellungen der App gehen dabei verloren. Mit `AUTO_REINSTALL=0` bricht das Update ab und
-die App muss am TV manuell deinstalliert werden.
+die Einstellungen der App gehen dabei verloren. Mit `AUTO_REINSTALL=0` (oder wenn das automatische
+Entfernen scheitert) bricht das Update ab.
+
+**Lösung in jedem Fall:** Jellyfin am TV einfach löschen und das Script erneut ausführen –
+die App wird dann frisch mit dem aktuellen Zertifikat installiert:
+
+1. Am TV: **Home → Apps → Einstellungen (Zahnrad)** – oder auf der Jellyfin-Kachel
+   die Navigationstaste nach unten drücken bzw. gedrückt halten.
+2. **Jellyfin** auswählen → **Löschen**.
+3. `install.sh` / `install.cmd` erneut ausführen und in der App Server und Login neu eingeben.
 
 Das Script zeigt bei jedem Lauf einen gekürzten SHA-256-Fingerprint des Zertifikats an – so lässt
 sich erkennen, ob nach einer Wiederherstellung wieder dasselbe Zertifikat verwendet wird.
@@ -121,7 +129,7 @@ lässt sich nicht automatisieren, da es einen Browser-Login bei Samsung erforder
 | `Port 26101 ... NICHT erreichbar` | TV nach Aktivieren des Developer Mode **kalt** neu starten (Netzstecker 30 s ziehen); Firewall/VLAN prüfen. |
 | `Port 26101 ist offen, aber der TV lehnt ab` | Am TV ist bei „Host PC IP“ die falsche IP eingetragen – häufigster Fehler: die IP des TVs selbst. Richtig ist die IP des Rechners mit Docker, die das Skript als „Am TV als Host PC IP eintragen“ anzeigt. Danach TV kalt neu starten. |
 | `Keine Verbindung zum TV` | „Host PC IP“ am TV prüfen (IP des Rechners mit Docker, **nicht** die des TVs), TV kalt neu starten, Firewall/VLAN zwischen Rechner und TV prüfen (Port 26101). |
-| `install failed[118, -11] ... certificate not match` | Wird mit `AUTO_REINSTALL=1` automatisch gelöst; sonst Jellyfin am TV manuell deinstallieren. |
+| `install failed[118, -11] ... certificate not match` | Wird mit `AUTO_REINSTALL=1` automatisch gelöst; sonst Jellyfin am TV löschen (Apps → Einstellungen → Jellyfin → Löschen) und Script erneut ausführen. |
 | `install failed[118, -12]` / Zertifikat abgelehnt | Samsung-Zertifikat verwenden (siehe oben). |
 | Build bricht mit `JavaScript heap out of memory` / Exit 137 ab | Docker mehr RAM geben (Docker Desktop → Settings → Resources, mind. 6–8 GB). |
 | `ulimit`-/`library initialization failed` | ist per `--ulimit nofile=1024:65536` bereits gesetzt; ggf. Docker aktualisieren. |

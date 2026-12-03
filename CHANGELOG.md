@@ -6,6 +6,16 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-03
+
+### Geändert
+- Bei Zertifikatskonflikt, der nicht automatisch gelöst werden kann (`AUTO_REINSTALL=0` oder
+  Deinstallation fehlgeschlagen), erklärt ein Hinweiskasten jetzt, wie man Jellyfin am TV löscht
+  und anschließend neu installiert.
+- Der Hinweis beim Erzeugen eines neuen Zertifikats nennt das manuelle Löschen als Notlösung.
+- README: Schritt-für-Schritt-Anleitung zum Löschen der App am TV im Abschnitt „Zertifikate“ und
+  in der Fehlerbehebung.
+
 ## [1.0.9] - 2026-12-03
 
 ### Geändert
@@ -132,7 +142,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.9...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.10...HEAD
+[1.0.10]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...v1.0.7
