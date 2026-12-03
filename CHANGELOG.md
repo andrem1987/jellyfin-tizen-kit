@@ -6,6 +6,16 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-03
+
+### Behoben
+- Signieren schlug mit `NullPointerException` in `ConsolePrompter.password` fehl: Klartext-Passwörter
+  in `profiles.xml` akzeptiert die Tizen-CLI nicht und will sie interaktiv abfragen.
+  Neues Verfahren: Das funktionierende Profil des Basis-Images (`dev`, verschlüsseltes Passwort
+  `developer`) wird als Vorlage genutzt; Autor- und ggf. Distributor-Zertifikat werden temporär mit
+  diesem Passwort im Legacy-Format neu verpackt und im Profil eingesetzt.
+  Die Dateien in `certificates/` bleiben unverändert.
+
 ## [1.0.5] - 2026-12-03
 
 ### Behoben
@@ -88,7 +98,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...v1.0.3

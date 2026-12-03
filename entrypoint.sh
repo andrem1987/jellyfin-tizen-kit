@@ -129,52 +129,70 @@ fi
 ensure_legacy_p12 "$CERT_DIR/author.p12" "$CERT_PASSWORD"
 [ -f "$CERT_DIR/distributor.p12" ] && ensure_legacy_p12 "$CERT_DIR/distributor.p12" "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
 
-# Security-Profil direkt schreiben. "tizen security-profiles add" speichert die
-# Passwörter verschlüsselt, die die CLI beim Signieren im Container nicht wieder
-# entschlüsseln kann ("Invaild password"). Klartext-Passwörter in profiles.xml
-# werden von der CLI akzeptiert.
-xml_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' <<<"$1"; }
+# Security-Profil
+# Die Tizen-CLI erwartet die Passwörter in profiles.xml in ihrem eigenen verschlüsselten
+# Format; Klartext führt zu einer interaktiven Abfrage, "security-profiles add" im
+# Container zu "Invaild password". Das Basis-Image bringt ein funktionierendes Profil
+# ("dev", Beispiel-Zertifikat mit Passwort "developer") inkl. verschlüsseltem Passwort mit.
+# Wir verwenden dieses verschlüsselte Passwort und verpacken unsere Zertifikate dafür
+# temporär mit dem Passwort "developer" neu (die Dateien in certificates/ bleiben unverändert).
+SAMPLE_PW="developer"
+IMAGE_PROFILES="$HOME/tizen-studio-data/profile/profiles.xml"
+[ -f "$IMAGE_PROFILES" ] || die "Profil-Datei des Basis-Images fehlt: $IMAGE_PROFILES"
+command -v openssl >/dev/null || die "openssl fehlt im Image."
 
-DEFAULT_DIST_DIR="$TIZEN_STUDIO/tools/certificate-generator/certificates/distributor"
-if [ -f "$CERT_DIR/distributor.p12" ]; then
-  echo "Verwende eigenes Distributor-Zertifikat: certificates/distributor.p12"
-  DIST_KEY="$CERT_DIR/distributor.p12"
-  DIST_PW="${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
-  DIST_CA=""
-else
-  echo "Verwende Standard-Tizen-Distributor-Zertifikat."
-  DIST_KEY="$DEFAULT_DIST_DIR/tizen-distributor-signer.p12"
-  DIST_PW="tizenpkcs12passfordsigner"
-  DIST_CA="$DEFAULT_DIST_DIR/tizen-distributor-ca.cer"
-  [ -f "$DIST_KEY" ] || DIST_KEY="$(find "$TIZEN_STUDIO" -name tizen-distributor-signer.p12 2>/dev/null | head -n1)"
-  [ -f "$DIST_CA" ]  || DIST_CA="$(find "$TIZEN_STUDIO" -name tizen-distributor-ca.cer 2>/dev/null | head -n1)"
-fi
-[ -f "$DIST_KEY" ] || die "Distributor-Zertifikat nicht gefunden."
-echo "  Distributor: $DIST_KEY"
+# Original-Profil sichern (falls ein früherer Lauf im selben Container es verändert hat)
+[ -f "$IMAGE_PROFILES.orig" ] || cp "$IMAGE_PROFILES" "$IMAGE_PROFILES.orig"
+IMAGE_PROFILES="$IMAGE_PROFILES.orig"
 
-# Passwörter vorab mit OpenSSL prüfen
-if command -v openssl >/dev/null; then
-  openssl pkcs12 -in "$CERT_DIR/author.p12" -passin "pass:$CERT_PASSWORD" -noout 2>/dev/null \
-    || die "Passwort passt nicht zu author.p12."
-  openssl pkcs12 -in "$DIST_KEY" -passin "pass:$DIST_PW" -noout 2>/dev/null \
-    || openssl pkcs12 -legacy -in "$DIST_KEY" -passin "pass:$DIST_PW" -noout 2>/dev/null \
-    || die "Passwort passt nicht zum Distributor-Zertifikat ($DIST_KEY)."
-  echo "  Passwörter geprüft: OK"
+PROFILE="$(sed -n 's/.*<profiles[^>]*active="\([^"]*\)".*/\1/p' "$IMAGE_PROFILES" | head -n1)"
+ENC_PW="$(grep 'distributor="0"' "$IMAGE_PROFILES" | sed -n 's/.*password="\([^"]*\)".*/\1/p' | head -n1)"
+SAMPLE_KEY="$(grep 'distributor="0"' "$IMAGE_PROFILES" | sed -n 's/.*key="\([^"]*\)".*/\1/p' | head -n1)"
+[ -n "$PROFILE" ] && [ -n "$ENC_PW" ] || die "Profil des Basis-Images konnte nicht gelesen werden."
+if [ -f "$SAMPLE_KEY" ] && ! openssl pkcs12 -in "$SAMPLE_KEY" -passin "pass:$SAMPLE_PW" -noout 2>/dev/null \
+   && ! openssl pkcs12 -legacy -in "$SAMPLE_KEY" -passin "pass:$SAMPLE_PW" -noout 2>/dev/null; then
+  die "Beispiel-Zertifikat des Basis-Images hat nicht das Passwort '$SAMPLE_PW' – Basis-Image hat sich geändert."
 fi
+
+# .p12 mit neuem Passwort im Legacy-Format (3DES/SHA1) neu verpacken
+repack_p12() {  # <quelle> <passwort> <ziel>
+  local src="$1" pw="$2" dst="$3" name tmp
+  tmp="$(mktemp -d)"
+  openssl pkcs12 -in "$src" -passin "pass:$pw" -nodes -out "$tmp/all.pem" 2>/dev/null \
+    || openssl pkcs12 -legacy -in "$src" -passin "pass:$pw" -nodes -out "$tmp/all.pem" 2>/dev/null \
+    || die "Passwort passt nicht zu $(basename "$src") bzw. Datei unlesbar."
+  name="$(sed -n 's/^ *friendlyName: *//p' "$tmp/all.pem" | head -n1)"
+  openssl pkcs12 -export -in "$tmp/all.pem" -passout "pass:$SAMPLE_PW" \
+      -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+      ${name:+-name "$name"} -out "$dst" 2>/dev/null \
+    || die "Neu-Verpacken von $(basename "$src") fehlgeschlagen."
+  rm -rf "$tmp"
+}
+
+SIGN_DIR="$HOME/jellyfin-kit-sign"
+mkdir -p "$SIGN_DIR"
+repack_p12 "$CERT_DIR/author.p12" "$CERT_PASSWORD" "$SIGN_DIR/author.p12"
+echo "  Autor-Zertifikat für die Signatur vorbereitet."
 
 PROFILES_XML="$HOME/tizen-studio-data/profile/jellyfin-kit-profiles.xml"
 mkdir -p "$(dirname "$PROFILES_XML")"
-cat > "$PROFILES_XML" <<XML
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<profiles active="$PROFILE" version="3.1">
-<profile name="$PROFILE">
-<profileitem ca="" distributor="0" key="$(xml_escape "$CERT_DIR/author.p12")" password="$(xml_escape "$CERT_PASSWORD")" rootca=""/>
-<profileitem ca="$(xml_escape "$DIST_CA")" distributor="1" key="$(xml_escape "$DIST_KEY")" password="$(xml_escape "$DIST_PW")" rootca=""/>
-<profileitem ca="" distributor="2" key="" password="" rootca=""/>
-</profile>
-</profiles>
-XML
-chmod 600 "$PROFILES_XML" 2>/dev/null || true
+# Autor-Zeile: nur den Schlüsselpfad ersetzen (verschlüsseltes Passwort "developer" bleibt)
+sed "/distributor=\"0\"/ s#key=\"[^\"]*\"#key=\"$SIGN_DIR/author.p12\"#" "$IMAGE_PROFILES" > "$PROFILES_XML"
+
+if [ -f "$CERT_DIR/distributor.p12" ]; then
+  echo "Verwende eigenes Distributor-Zertifikat: certificates/distributor.p12"
+  repack_p12 "$CERT_DIR/distributor.p12" "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}" "$SIGN_DIR/distributor.p12"
+  sed -i "/distributor=\"1\"/ s#key=\"[^\"]*\"#key=\"$SIGN_DIR/distributor.p12\"#; \
+          /distributor=\"1\"/ s#password=\"[^\"]*\"#password=\"$ENC_PW\"#; \
+          /distributor=\"1\"/ s#ca=\"[^\"]*\"#ca=\"\"#" "$PROFILES_XML"
+else
+  echo "Verwende Standard-Tizen-Distributor-Zertifikat."
+fi
+
+# Prüfen, ob alle im Profil referenzierten Dateien existieren
+while read -r f; do
+  [ -e "$f" ] || warn "Im Profil referenzierte Datei fehlt: $f"
+done < <(grep -oE '(key|ca)="[^"]+"' "$PROFILES_XML" | sed -E 's/^(key|ca)="//; s/"$//' | sort -u)
 
 # Die CLI signiert nur mit Profilen aus der in cli-config hinterlegten Datei.
 tizen cli-config "profiles.path=$PROFILES_XML" >/dev/null 2>&1 \
