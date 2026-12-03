@@ -6,6 +6,15 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-03
+
+### Geändert
+- `tizen security-profiles add` zeigt seine Ausgabe; anschließend wird geprüft, ob das
+  Profil wirklich existiert (die Tizen-CLI liefert auch bei Fehlern oft Exit-Code 0).
+- Schlägt das Anlegen des Profils oder `tizen package` fehl, werden die letzten 60 Zeilen
+  von `tools/ide/cli.log` ausgegeben, damit die eigentliche Ursache sichtbar ist.
+- Ausgabe von Tizen-CLI-Pfad, Benutzer und `HOME` zur Diagnose.
+
 ## [1.0.1] - 2026-12-03
 
 ### Behoben
@@ -39,6 +48,7 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/andrem1987/jellyfin-tizen-kit/releases/tag/v1.0.0

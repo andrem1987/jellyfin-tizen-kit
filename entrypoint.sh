@@ -34,7 +34,21 @@ log()  { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\n\033[1;31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# letzte Zeilen des tizen-CLI-Logs ausgeben (Fehlerdetails stehen nur dort)
+show_cli_log() {
+  local f
+  f="$(find / -xdev -type f -name cli.log -path '*tools/ide*' 2>/dev/null | head -n1 || true)"
+  if [ -n "$f" ]; then
+    printf '\n----- %s (letzte 60 Zeilen) -----\n' "$f" >&2
+    tail -n 60 "$f" >&2
+    printf -- '----- Ende cli.log -----\n' >&2
+  else
+    warn "cli.log nicht gefunden."
+  fi
+}
+
 command -v tizen >/dev/null || die "tizen-CLI nicht im PATH gefunden."
+echo "Tizen-CLI: $(command -v tizen)  (User: $(id -un), HOME: $HOME)"
 command -v sdb   >/dev/null || die "sdb nicht im PATH gefunden."
 
 [ -f "$SRC_DIR/.buildinfo" ] && { log "Build-Info"; cat "$SRC_DIR/.buildinfo"; }
@@ -72,8 +86,14 @@ if [ -f "$CERT_DIR/distributor.p12" ]; then
 else
   echo "Verwende Standard-Tizen-Distributor-Zertifikat."
 fi
-tizen security-profiles add "${profile_args[@]}" >/dev/null \
-  || die "Security-Profil konnte nicht angelegt werden (falsches Passwort?)."
+# tizen-CLI liefert auch bei Fehlern oft Exit 0 -> Ausgabe zeigen und Ergebnis prüfen
+tizen security-profiles add "${profile_args[@]}" 2>&1 | sed 's/^/  /' || true
+if ! tizen security-profiles list 2>/dev/null | grep -qw "$PROFILE"; then
+  tizen security-profiles list 2>&1 | sed 's/^/  /' || true
+  show_cli_log
+  die "Security-Profil '$PROFILE' wurde nicht angelegt (Passwort/Zertifikat prüfen, Log oben)."
+fi
+echo "Security-Profil '$PROFILE' aktiv."
 
 ###########################################################################
 # 2. Packen + signieren
@@ -89,11 +109,13 @@ tizen build-web \
   -e "package*.json" -e "yarn.lock" \
   -- "$WORK_DIR"
 
-pkg_out="$(tizen package -t wgt -s "$PROFILE" -o "$WORK_DIR" -- "$WORK_DIR/.buildResult" 2>&1)" || true
-echo "$pkg_out"
+tizen package -t wgt -s "$PROFILE" -o "$WORK_DIR" -- "$WORK_DIR/.buildResult" 2>&1 | sed 's/^/  /' || true
 
 WGT="$(find "$WORK_DIR" -maxdepth 1 -name '*.wgt' | head -n1)"
-[ -n "$WGT" ] || die "Kein .wgt erzeugt – siehe Ausgabe von 'tizen package' oben."
+if [ -z "$WGT" ]; then
+  show_cli_log
+  die "Kein .wgt erzeugt – siehe Ausgabe von 'tizen package' und cli.log oben."
+fi
 WGT_NAME="$(basename "$WGT")"
 cp "$WGT" "$OUT_DIR/$WGT_NAME"
 echo "Paket: output/$WGT_NAME ($(du -h "$WGT" | cut -f1))"
