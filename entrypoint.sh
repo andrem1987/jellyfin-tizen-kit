@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+#
+# Läuft IM Container: signiert + packt Jellyfin.wgt und installiert es auf den TV.
+#
+# Aufruf:  <image> [TV_IP]
+#   ohne TV_IP wird nur Jellyfin.wgt nach /output gebaut.
+#
+# Umgebungsvariablen:
+#   TV_IP                 IP des Samsung-TVs (alternativ 1. Argument)
+#   CERT_PASSWORD         Passwort für author.p12 (bei eigenem/Samsung-Zertifikat)
+#   DISTRIBUTOR_PASSWORD  Passwort für distributor.p12 (Default: CERT_PASSWORD)
+#   AUTO_REINSTALL        1 = bei "certificate not match" alte App entfernen und neu installieren (Default 1)
+#   LAUNCH_AFTER_INSTALL  1 = App nach der Installation starten (Default 1)
+#
+# Volumes:
+#   /certificates  author.p12 [distributor.p12] [device-profile.xml] [password.txt]
+#                  Fehlt author.p12, wird eines erzeugt und HIER gespeichert, damit
+#                  spätere Updates mit demselben Zertifikat signiert werden.
+#   /output        hierhin wird Jellyfin.wgt kopiert
+
+set -euo pipefail
+
+TV_IP="${1:-${TV_IP:-}}"
+CERT_DIR=/certificates
+OUT_DIR=/output
+SRC_DIR=/opt/jellyfin-tizen
+WORK_DIR=/tmp/jellyfin-tizen
+PROFILE=jellyfin-kit
+AUTO_REINSTALL="${AUTO_REINSTALL:-1}"
+LAUNCH_AFTER_INSTALL="${LAUNCH_AFTER_INSTALL:-1}"
+SDB_PORT=26101
+
+log()  { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
+die()  { printf '\n\033[1;31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
+
+command -v tizen >/dev/null || die "tizen-CLI nicht im PATH gefunden."
+command -v sdb   >/dev/null || die "sdb nicht im PATH gefunden."
+
+[ -f "$SRC_DIR/.buildinfo" ] && { log "Build-Info"; cat "$SRC_DIR/.buildinfo"; }
+
+mkdir -p "$CERT_DIR" "$OUT_DIR"
+
+###########################################################################
+# 1. Zertifikat / Security-Profil
+###########################################################################
+log "Zertifikat vorbereiten"
+
+if [ -z "${CERT_PASSWORD:-}" ] && [ -f "$CERT_DIR/password.txt" ]; then
+  CERT_PASSWORD="$(tr -d '\r\n' < "$CERT_DIR/password.txt")"
+fi
+
+if [ -f "$CERT_DIR/author.p12" ]; then
+  [ -n "${CERT_PASSWORD:-}" ] || die "author.p12 gefunden, aber kein Passwort (CERT_PASSWORD oder certificates/password.txt)."
+  echo "Verwende vorhandenes Autor-Zertifikat: certificates/author.p12"
+else
+  echo "Kein author.p12 vorhanden – erzeuge ein neues Tizen-Autor-Zertifikat."
+  CERT_PASSWORD="${CERT_PASSWORD:-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')}"
+  tizen certificate -a jellyfin -p "$CERT_PASSWORD" -c DE -n "Jellyfin Tizen" -f jellyfin-kit-author >/dev/null
+  generated="$(find / -xdev -type f -name 'jellyfin-kit-author.p12' 2>/dev/null | head -n1 || true)"
+  [ -n "$generated" ] || die "Zertifikat wurde nicht erzeugt (tizen certificate)."
+  cp "$generated" "$CERT_DIR/author.p12"
+  printf '%s\n' "$CERT_PASSWORD" > "$CERT_DIR/password.txt"
+  chmod 600 "$CERT_DIR/author.p12" "$CERT_DIR/password.txt" 2>/dev/null || true
+  echo "Gespeichert: certificates/author.p12 + certificates/password.txt (gut aufheben – für Updates nötig!)"
+fi
+
+profile_args=(-n "$PROFILE" -a "$CERT_DIR/author.p12" -p "$CERT_PASSWORD")
+if [ -f "$CERT_DIR/distributor.p12" ]; then
+  echo "Verwende eigenes Distributor-Zertifikat: certificates/distributor.p12"
+  profile_args+=(-d "$CERT_DIR/distributor.p12" -dp "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}")
+else
+  echo "Verwende Standard-Tizen-Distributor-Zertifikat."
+fi
+tizen security-profiles add "${profile_args[@]}" >/dev/null \
+  || die "Security-Profil konnte nicht angelegt werden (falsches Passwort?)."
+
+###########################################################################
+# 2. Packen + signieren
+###########################################################################
+log "Jellyfin.wgt bauen und signieren"
+
+rm -rf "$WORK_DIR"
+cp -a "$SRC_DIR" "$WORK_DIR"
+cd "$WORK_DIR"
+
+tizen build-web \
+  -e ".*" -e "gulpfile.babel.js" -e "README.md" -e "node_modules/*" \
+  -e "package*.json" -e "yarn.lock" \
+  -- "$WORK_DIR"
+
+pkg_out="$(tizen package -t wgt -s "$PROFILE" -o "$WORK_DIR" -- "$WORK_DIR/.buildResult" 2>&1)" || true
+echo "$pkg_out"
+
+WGT="$(find "$WORK_DIR" -maxdepth 1 -name '*.wgt' | head -n1)"
+[ -n "$WGT" ] || die "Kein .wgt erzeugt – siehe Ausgabe von 'tizen package' oben."
+WGT_NAME="$(basename "$WGT")"
+cp "$WGT" "$OUT_DIR/$WGT_NAME"
+echo "Paket: output/$WGT_NAME ($(du -h "$WGT" | cut -f1))"
+
+APP_ID="$(sed -n 's/.*<tizen:application[^>]*id="\([^"]*\)".*/\1/p' "$WORK_DIR/config.xml" | head -n1)"
+[ -n "$APP_ID" ] && echo "App-ID: $APP_ID"
+
+if [ -z "$TV_IP" ]; then
+  log "Keine TV-IP angegeben – nur gebaut, nicht installiert."
+  exit 0
+fi
+
+###########################################################################
+# 3. Mit dem TV verbinden
+###########################################################################
+log "Verbinde mit TV $TV_IP"
+
+sdb start-server >/dev/null 2>&1 || true
+connected=0
+for i in 1 2 3 4 5; do
+  sdb connect "$TV_IP" >/dev/null 2>&1 || true
+  if sdb devices | grep -E "^${TV_IP}(:${SDB_PORT})?[[:space:]]+device" >/dev/null; then
+    connected=1; break
+  fi
+  echo "  Versuch $i fehlgeschlagen, neuer Versuch in 3 s ..."
+  sleep 3
+done
+sdb devices
+if [ "$connected" != 1 ]; then
+  die "Keine Verbindung zum TV. Prüfen:
+  - TV an und im selben Netz?
+  - Developer Mode aktiv (Apps -> 12345 eingeben)?
+  - Als 'Host PC IP' die IP DES RECHNERS eingetragen, auf dem Docker läuft?
+  - TV nach Aktivieren des Developer Mode komplett neu gestartet (Netzstecker/lang Power drücken)?"
+fi
+
+TV_NAME="$(sdb devices | awk -v ip="$TV_IP" '$1 ~ "^"ip {$1=""; $2=""; sub(/^[ \t]+/, ""); print; exit}')"
+[ -n "$TV_NAME" ] || die "Gerätename des TVs konnte nicht ermittelt werden."
+echo "TV-Gerätename: $TV_NAME"
+
+if [ -f "$CERT_DIR/device-profile.xml" ]; then
+  log "device-profile.xml (Samsung-Zertifikat) auf den TV übertragen"
+  sdb -s "${TV_IP}:${SDB_PORT}" push "$CERT_DIR/device-profile.xml" /home/developer/ \
+    || warn "Übertragen von device-profile.xml fehlgeschlagen – versuche trotzdem zu installieren."
+fi
+
+###########################################################################
+# 4. Installieren
+###########################################################################
+install_app() {
+  (cd "$(dirname "$WGT")" && tizen install -n "$WGT_NAME" -t "$TV_NAME" 2>&1) || true
+}
+
+log "Installiere $WGT_NAME auf '$TV_NAME'"
+out="$(install_app)"; echo "$out"
+
+if ! grep -qi "successfully installed" <<<"$out"; then
+  if grep -qiE "certificate (not match|mismatch)|-11\]" <<<"$out" && [ "$AUTO_REINSTALL" = 1 ] && [ -n "$APP_ID" ]; then
+    warn "Vorhandene Jellyfin-App ist mit einem anderen Zertifikat signiert."
+    warn "Deinstalliere $APP_ID und installiere neu (Server-Login muss danach neu eingegeben werden)."
+    tizen uninstall -p "$APP_ID" -t "$TV_NAME" || true
+    out="$(install_app)"; echo "$out"
+  fi
+fi
+
+grep -qi "successfully installed" <<<"$out" || die "Installation fehlgeschlagen – siehe Ausgabe oben (Tipps im README unter 'Fehlerbehebung')."
+
+if [ "$LAUNCH_AFTER_INSTALL" = 1 ] && [ -n "$APP_ID" ]; then
+  log "Starte Jellyfin auf dem TV"
+  tizen run -p "$APP_ID" -t "$TV_NAME" >/dev/null 2>&1 || warn "Start fehlgeschlagen – App manuell über Apps öffnen."
+fi
+
+sdb disconnect "$TV_IP" >/dev/null 2>&1 || true
+log "Fertig – Jellyfin ist auf dem TV installiert."

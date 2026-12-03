@@ -1,0 +1,5 @@
+certificates/
+output/
+config.env
+*.wgt
+.git/

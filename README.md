@@ -1,0 +1,110 @@
+# Jellyfin für Samsung-TV (Tizen) – aus den Quellen bauen und installieren
+
+Ein Befehl baut [jellyfin-web](https://github.com/jellyfin/jellyfin-web) + [jellyfin-tizen](https://github.com/jellyfin/jellyfin-tizen)
+aus dem aktuellen Quellcode, signiert das Paket und installiert es per WLAN/LAN auf den TV.
+Alles läuft in Docker – **kein Tizen Studio, kein Node.js, kein Git auf dem Rechner nötig.**
+
+```
+install.sh / install.cmd
+   └─ docker build
+        ├─ Stufe 1 (node:22): jellyfin-web klonen → npm ci → build:production
+        │                     jellyfin-tizen klonen → www/ erzeugen
+        └─ Stufe 2 (Tizen-CLI-Image)
+   └─ docker run
+        ├─ Zertifikat erzeugen bzw. vorhandenes nutzen
+        ├─ tizen build-web + tizen package  → output/Jellyfin.wgt
+        ├─ sdb connect <TV-IP>
+        ├─ tizen install (bei Zertifikatskonflikt: deinstallieren + neu)
+        └─ tizen run (App starten)
+```
+
+## Einmalig: TV vorbereiten
+
+1. Rechner und TV im selben Netz. IP des **Rechners, auf dem Docker läuft**, notieren.
+2. Am TV **Apps** öffnen, dann auf der Fernbedienung `1 2 3 4 5` eingeben
+   (bei manchen Modellen im Apps-Menü über *Einstellungen*).
+3. **Developer Mode: On**, bei **Host PC IP** die IP des Rechners eintragen → OK.
+4. TV **komplett neu starten** (Netzstecker ziehen oder Power-Taste halten, bis das Logo kommt).
+5. IP des TVs notieren (Einstellungen → Allgemein → Netzwerk → Netzwerkstatus).
+
+## Einmalig: Docker
+
+- **Linux:** Docker Engine installieren, Benutzer in die Gruppe `docker`.
+- **Windows:** Docker Desktop (WSL2-Backend) installieren und starten.
+
+## Benutzung
+
+```bash
+cp config.env.example config.env    # TV_IP und JELLYFIN_SERVER_URL eintragen
+```
+
+| | Linux / macOS | Windows |
+|---|---|---|
+| Bauen + installieren | `./install.sh` | `install.cmd` (Doppelklick) |
+| TV-IP direkt angeben | `./install.sh 192.168.1.50` | `install.cmd 192.168.1.50` |
+| Nur `.wgt` bauen | `./install.sh --build-only` | `install.cmd --build-only` |
+| Alles neu bauen | `./install.sh --fresh` | `install.cmd --fresh` |
+
+Der erste Lauf dauert ca. 5–15 Minuten (Web-Build). Am Ende steht
+`Tizen application is successfully installed.` und Jellyfin startet auf dem TV.
+Das fertige Paket liegt zusätzlich unter `output/Jellyfin.wgt`.
+
+**Update später:** einfach erneut ausführen. Die Quellen werden höchstens einmal pro Tag
+neu geklont, `--fresh` erzwingt es sofort.
+
+### Passende Web-Version
+
+Ist `JELLYFIN_SERVER_URL` gesetzt, fragt das Script die Server-Version ab
+(`/System/Info/Public`) und baut den passenden Branch, z. B. Server `10.10.7` → `release-10.10.z`.
+Gibt es den Branch (noch) nicht, wird `master` gebaut. Mit `JELLYFIN_WEB_REF` lässt sich
+ein Branch/Tag fest vorgeben.
+
+## Zertifikate
+
+Beim ersten Lauf wird automatisch ein Tizen-Autor-Zertifikat erzeugt und in
+`certificates/author.p12` + `certificates/password.txt` gespeichert.
+**Diesen Ordner aufheben** – Updates müssen mit demselben Zertifikat signiert sein,
+sonst meldet der TV `Author certificate not match`. In dem Fall deinstalliert das Script
+die alte App automatisch und installiert neu (`AUTO_REINSTALL=1`); nur der Server-Login
+muss dann neu eingegeben werden.
+
+### Samsung-Zertifikat (nur falls der TV das Standard-Zertifikat ablehnt)
+
+Manche neueren TVs verweigern die Installation mit dem normalen Tizen-Zertifikat.
+Dann einmalig ein **Samsung-Zertifikat** erstellen (Tizen Studio → Certificate Manager →
+Samsung, mit Samsung-Account und der DUID des TVs) und folgende Dateien nach `certificates/` legen:
+
+| Datei | Herkunft |
+|---|---|
+| `author.p12` | `~/SamsungCertificate/<Profil>/author.p12` |
+| `distributor.p12` | `~/SamsungCertificate/<Profil>/distributor.p12` |
+| `device-profile.xml` | aus demselben Ordner – wird automatisch auf den TV übertragen |
+
+Passwörter in `config.env` als `CERT_PASSWORD` (und ggf. `DISTRIBUTOR_PASSWORD`) eintragen,
+`certificates/password.txt` vorher löschen. Das Erstellen des Samsung-Zertifikats selbst
+lässt sich nicht automatisieren, da es einen Browser-Login bei Samsung erfordert.
+
+## Fehlerbehebung
+
+| Meldung | Lösung |
+|---|---|
+| `Keine Verbindung zum TV` | Host-PC-IP im Developer Mode prüfen, TV kalt neu starten, Firewall/VLAN zwischen Rechner und TV prüfen (Port 26101). |
+| `install failed[118, -11] ... certificate not match` | Wird mit `AUTO_REINSTALL=1` automatisch gelöst; sonst Jellyfin am TV manuell deinstallieren. |
+| `install failed[118, -12]` / Zertifikat abgelehnt | Samsung-Zertifikat verwenden (siehe oben). |
+| Build bricht mit `JavaScript heap out of memory` / Exit 137 ab | Docker mehr RAM geben (Docker Desktop → Settings → Resources, mind. 6–8 GB). |
+| `ulimit`-/`library initialization failed` | ist per `--ulimit nofile=1024:65536` bereits gesetzt; ggf. Docker aktualisieren. |
+| App-Version passt nicht zum Server | `JELLYFIN_SERVER_URL` setzen oder `JELLYFIN_WEB_REF` fest angeben, dann `--fresh`. |
+| Apple-Silicon / ARM-Host | läuft über `--platform linux/amd64` (Emulation, langsamer). |
+
+## Dateien
+
+| Datei | Zweck |
+|---|---|
+| `Dockerfile` | Multi-Stage-Build (Web-Build + Tizen-CLI) |
+| `entrypoint.sh` | Signieren, Packen, Verbinden, Installieren im Container |
+| `install.sh` | Wrapper für Linux/macOS |
+| `install.ps1` / `install.cmd` | Wrapper für Windows |
+| `config.env.example` | Vorlage für die Einstellungen |
+| `CHANGELOG.md` | Änderungsprotokoll |
+
+Basis-Image für die Tizen-CLI: [`vitalets/tizen-webos-sdk`](https://github.com/vitalets/docker-tizen-webos-sdk).

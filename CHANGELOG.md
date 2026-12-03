@@ -1,0 +1,33 @@
+# Changelog
+
+Alle nennenswerten Änderungen an diesem Projekt werden hier dokumentiert.
+Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-03
+
+### Hinzugefügt
+- Multi-Stage-`Dockerfile`: baut `jellyfin-web` (Node 22, `USE_SYSTEM_FONTS=1`) und daraus
+  `www/` von `jellyfin-tizen`; zweite Stufe auf Basis von `vitalets/tizen-webos-sdk` mit Tizen-CLI und `sdb`.
+- Fallback auf `master`, wenn der gewünschte `jellyfin-web`-Branch nicht existiert.
+- `.buildinfo` mit gebautem Branch, Commit und Version von `jellyfin-web` und `jellyfin-tizen`.
+- `entrypoint.sh` im Container:
+  - erzeugt beim ersten Lauf ein Tizen-Autor-Zertifikat und speichert es dauerhaft in `certificates/`,
+  - unterstützt eigene/Samsung-Zertifikate (`author.p12`, `distributor.p12`, `device-profile.xml`),
+  - signiert und packt `Jellyfin.wgt` und legt es unter `output/` ab,
+  - verbindet sich per `sdb` mit dem TV (mit Wiederholungen und Hinweisen bei Fehlern),
+  - installiert die App, bei `certificate not match` optional mit automatischer Neuinstallation (`AUTO_REINSTALL`),
+  - startet die App nach der Installation (`LAUNCH_AFTER_INSTALL`),
+  - reiner Build-Modus ohne TV-IP.
+- Wrapper `install.sh` (Linux/macOS/WSL) sowie `install.ps1` + `install.cmd` (Windows) mit
+  `--build-only` und `--fresh`.
+- Automatische Wahl des `jellyfin-web`-Branches anhand der Server-Version (`JELLYFIN_SERVER_URL`),
+  überschreibbar per `JELLYFIN_WEB_REF`.
+- Tägliches Cache-Busting, damit Updates der Quellen ohne `--no-cache` ankommen.
+- `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
+- `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
+
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/andrem1987/jellyfin-tizen-kit/releases/tag/v1.0.0
