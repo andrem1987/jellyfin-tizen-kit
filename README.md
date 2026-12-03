@@ -7,7 +7,7 @@ Alles läuft in Docker – **kein Tizen Studio, kein Node.js, kein Git auf dem R
 ```
 install.sh / install.cmd
    └─ docker build
-        ├─ Stufe 1 (node:22): jellyfin-web klonen → npm ci → build:production
+        ├─ Stufe 1 (node:24): jellyfin-web klonen → npm ci → build:production
         │                     jellyfin-tizen klonen → www/ erzeugen
         └─ Stufe 2 (Tizen-CLI-Image)
    └─ docker run

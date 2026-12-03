@@ -76,6 +76,8 @@ if (-not $WebRef) { $WebRef = 'master' }
 $TizenRef = Get-Cfg 'JELLYFIN_TIZEN_REF' 'master'
 
 $buildFlags = @('--pull', '--platform', 'linux/amd64')
+$nodeVersion = Get-Cfg 'NODE_VERSION'
+if ($nodeVersion) { $buildFlags += @('--build-arg', "NODE_VERSION=$nodeVersion") }
 if ($Fresh) { $buildFlags += '--no-cache' }
 $cacheBust = Get-Date -Format 'yyyyMMdd'
 

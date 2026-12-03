@@ -67,6 +67,7 @@ docker build "${build_flags[@]}" \
   --build-arg JELLYFIN_WEB_REF="$JELLYFIN_WEB_REF" \
   --build-arg JELLYFIN_TIZEN_REF="$JELLYFIN_TIZEN_REF" \
   --build-arg CACHE_BUST="$CACHE_BUST" \
+  ${NODE_VERSION:+--build-arg NODE_VERSION="$NODE_VERSION"} \
   -t "$IMAGE" .
 
 mkdir -p certificates output

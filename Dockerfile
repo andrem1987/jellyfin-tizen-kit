@@ -9,10 +9,10 @@
 #   JELLYFIN_WEB_REF    Branch/Tag von jellyfin-web, passend zur Server-Version,
 #                       z. B. release-10.10.z  (Default: master)
 #   JELLYFIN_TIZEN_REF  Branch/Tag von jellyfin-tizen (Default: master)
-#   NODE_VERSION        Node-Major-Version für den Web-Build (>= 20)
+#   NODE_VERSION        Node-Major-Version für den Web-Build (master braucht >= 24)
 #   CACHE_BUST          beliebiger Wert; ändern erzwingt frisches Klonen
 
-ARG NODE_VERSION=22
+ARG NODE_VERSION=24
 
 ############################
 # Stufe 1: Web-Build

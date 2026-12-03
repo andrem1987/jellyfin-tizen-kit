@@ -6,6 +6,16 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-03
+
+### Behoben
+- Web-Build brach mit `EBADENGINE` ab: `jellyfin-web` (master, 13.x) verlangt Node >= 24 und npm >= 11.
+  Der Build nutzt jetzt standardmäßig `node:24-bookworm`.
+
+### Hinzugefügt
+- `NODE_VERSION` lässt sich in `config.env` bzw. als Umgebungsvariable überschreiben
+  (wird von `install.sh` und `install.ps1` als Build-Argument weitergegeben).
+
 ## [1.0.0] - 2026-12-03
 
 ### Hinzugefügt
@@ -29,5 +39,6 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/andrem1987/jellyfin-tizen-kit/releases/tag/v1.0.0
