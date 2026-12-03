@@ -48,6 +48,34 @@ show_cli_log() {
   fi
 }
 
+# Die Signierbibliothek der Tizen-CLI kann .p12-Dateien im modernen Format
+# (PBES2/AES-256, MAC SHA-256 – Default ab Java 11.0.12/17 und OpenSSL 3) nicht lesen
+# und meldet dann "Invaild password". Solche Dateien ins alte Format (3DES/SHA1) umwandeln.
+ensure_legacy_p12() {
+  local file="$1" pw="$2" info name tmp
+  command -v openssl >/dev/null || { warn "openssl fehlt – kann Format von $(basename "$file") nicht prüfen."; return 0; }
+  info="$(openssl pkcs12 -in "$file" -passin "pass:$pw" -info -noout 2>&1 || true)"
+  if grep -qiE 'mac verify failure|invalid password' <<<"$info"; then
+    die "Passwort passt nicht zu $(basename "$file") (CERT_PASSWORD/DISTRIBUTOR_PASSWORD bzw. password.txt prüfen)."
+  fi
+  grep -qE 'PBES2|MAC: ?sha(256|384|512)' <<<"$info" || { echo "  $(basename "$file"): Format OK (legacy)"; return 0; }
+
+  echo "  $(basename "$file"): modernes PKCS12-Format erkannt – wandle in Legacy-Format um"
+  name="$(openssl pkcs12 -in "$file" -passin "pass:$pw" -nokeys 2>/dev/null \
+          | sed -n 's/^ *friendlyName: *//p' | head -n1)"
+  tmp="$(mktemp -d)"
+  openssl pkcs12 -in "$file" -passin "pass:$pw" -nodes -out "$tmp/all.pem" 2>/dev/null \
+    || die "Konnte $(basename "$file") nicht lesen."
+  openssl pkcs12 -export -in "$tmp/all.pem" -passout "pass:$pw" \
+      -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+      ${name:+-name "$name"} -out "$tmp/legacy.p12" 2>/dev/null \
+    || die "Umwandeln von $(basename "$file") ins Legacy-Format fehlgeschlagen."
+  [ -f "$file.orig" ] || cp "$file" "$file.orig"
+  cp "$tmp/legacy.p12" "$file"
+  rm -rf "$tmp"
+  echo "  $(basename "$file") umgewandelt (Original: $(basename "$file").orig)"
+}
+
 command -v tizen >/dev/null || die "tizen-CLI nicht im PATH gefunden."
 TIZEN_BIN="$(readlink -f "$(command -v tizen)")"
 TIZEN_STUDIO="${TIZEN_BIN%/tools/ide/bin/tizen}"
@@ -81,7 +109,10 @@ if [ -f "$CERT_DIR/author.p12" ]; then
 else
   echo "Kein author.p12 vorhanden – erzeuge ein neues Tizen-Autor-Zertifikat."
   CERT_PASSWORD="${CERT_PASSWORD:-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')}"
-  tizen certificate -a jellyfin -p "$CERT_PASSWORD" -c DE -n "Jellyfin Tizen" -f jellyfin-kit-author >/dev/null
+  # keystore.pkcs12.legacy: Java soll das alte PKCS12-Format (3DES/SHA1) schreiben,
+  # das die Signierbibliothek der Tizen-CLI lesen kann.
+  JAVA_TOOL_OPTIONS="-Dkeystore.pkcs12.legacy ${JAVA_TOOL_OPTIONS:-}" \
+    tizen certificate -a jellyfin -p "$CERT_PASSWORD" -c DE -n "Jellyfin Tizen" -f jellyfin-kit-author >/dev/null 2>&1 || true
   generated="$(find / -xdev -type f -name 'jellyfin-kit-author.p12' 2>/dev/null | head -n1 || true)"
   [ -n "$generated" ] || die "Zertifikat wurde nicht erzeugt (tizen certificate)."
   cp "$generated" "$CERT_DIR/author.p12"
@@ -89,6 +120,9 @@ else
   chmod 600 "$CERT_DIR/author.p12" "$CERT_DIR/password.txt" 2>/dev/null || true
   echo "Gespeichert: certificates/author.p12 + certificates/password.txt (gut aufheben – für Updates nötig!)"
 fi
+
+ensure_legacy_p12 "$CERT_DIR/author.p12" "$CERT_PASSWORD"
+[ -f "$CERT_DIR/distributor.p12" ] && ensure_legacy_p12 "$CERT_DIR/distributor.p12" "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
 
 profile_args=(-n "$PROFILE" -a "$CERT_DIR/author.p12" -p "$CERT_PASSWORD")
 if [ -f "$CERT_DIR/distributor.p12" ]; then

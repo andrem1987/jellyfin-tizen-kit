@@ -66,6 +66,11 @@ RUN JELLYFIN_WEB_DIR=/src/jellyfin-web/dist npm ci --no-audit \
 ############################
 FROM vitalets/tizen-webos-sdk AS final
 
+# openssl: Umwandlung von .p12-Zertifikaten ins von der Tizen-CLI lesbare Legacy-Format
+USER root
+RUN (command -v openssl >/dev/null) \
+ || (apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*)
+
 COPY --from=web /src/jellyfin-tizen /opt/jellyfin-tizen
 COPY entrypoint.sh /usr/local/bin/jellyfin-tizen-install
 

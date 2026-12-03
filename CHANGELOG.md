@@ -6,6 +6,20 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-03
+
+### Behoben
+- `tizen package` brach mit `CertificationException: Invaild password` ab: Neuere Java-Versionen
+  erzeugen `.p12`-Dateien im modernen PKCS12-Format (PBES2/AES-256, MAC SHA-256), das die
+  Signierbibliothek der Tizen-CLI nicht lesen kann.
+  - Neue Autor-Zertifikate werden mit `-Dkeystore.pkcs12.legacy` im alten Format erzeugt.
+  - Vorhandene `author.p12`/`distributor.p12` im modernen Format werden automatisch per OpenSSL
+    ins Legacy-Format (3DES, MAC SHA-1) umgewandelt; das Original bleibt als `*.p12.orig` erhalten.
+  - Ein tatsächlich falsches Passwort wird jetzt vor dem Signieren eindeutig gemeldet.
+
+### Geändert
+- `openssl` wird im Image installiert, falls es im Basis-Image fehlt.
+
 ## [1.0.3] - 2026-12-03
 
 ### Behoben
@@ -61,7 +75,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...v1.0.1
