@@ -99,6 +99,11 @@ mkdir -p "$CERT_DIR" "$OUT_DIR"
 ###########################################################################
 log "Zertifikat vorbereiten"
 
+if ! grep -q " $CERT_DIR " /proc/mounts 2>/dev/null; then
+  warn "$CERT_DIR ist kein eingebundenes Volume – das Zertifikat geht nach diesem Lauf verloren!"
+  warn "Container mit  -v \"<Pfad>/certificates:$CERT_DIR\"  starten (install.sh/install.ps1 tun das)."
+fi
+
 if [ -z "${CERT_PASSWORD:-}" ] && [ -f "$CERT_DIR/password.txt" ]; then
   CERT_PASSWORD="$(tr -d '\r\n' < "$CERT_DIR/password.txt")"
 fi
@@ -124,33 +129,62 @@ fi
 ensure_legacy_p12 "$CERT_DIR/author.p12" "$CERT_PASSWORD"
 [ -f "$CERT_DIR/distributor.p12" ] && ensure_legacy_p12 "$CERT_DIR/distributor.p12" "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
 
-profile_args=(-n "$PROFILE" -a "$CERT_DIR/author.p12" -p "$CERT_PASSWORD")
+# Security-Profil direkt schreiben. "tizen security-profiles add" speichert die
+# Passwörter verschlüsselt, die die CLI beim Signieren im Container nicht wieder
+# entschlüsseln kann ("Invaild password"). Klartext-Passwörter in profiles.xml
+# werden von der CLI akzeptiert.
+xml_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' <<<"$1"; }
+
+DEFAULT_DIST_DIR="$TIZEN_STUDIO/tools/certificate-generator/certificates/distributor"
 if [ -f "$CERT_DIR/distributor.p12" ]; then
   echo "Verwende eigenes Distributor-Zertifikat: certificates/distributor.p12"
-  profile_args+=(-d "$CERT_DIR/distributor.p12" -dp "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}")
+  DIST_KEY="$CERT_DIR/distributor.p12"
+  DIST_PW="${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
+  DIST_CA=""
 else
   echo "Verwende Standard-Tizen-Distributor-Zertifikat."
+  DIST_KEY="$DEFAULT_DIST_DIR/tizen-distributor-signer.p12"
+  DIST_PW="tizenpkcs12passfordsigner"
+  DIST_CA="$DEFAULT_DIST_DIR/tizen-distributor-ca.cer"
+  [ -f "$DIST_KEY" ] || DIST_KEY="$(find "$TIZEN_STUDIO" -name tizen-distributor-signer.p12 2>/dev/null | head -n1)"
+  [ -f "$DIST_CA" ]  || DIST_CA="$(find "$TIZEN_STUDIO" -name tizen-distributor-ca.cer 2>/dev/null | head -n1)"
 fi
-# tizen-CLI liefert auch bei Fehlern oft Exit 0 -> Ausgabe zeigen und Ergebnis prüfen
-add_out="$(tizen security-profiles add "${profile_args[@]}" 2>&1 || true)"
-printf '%s\n' "$add_out" | sed 's/^/  /'
+[ -f "$DIST_KEY" ] || die "Distributor-Zertifikat nicht gefunden."
+echo "  Distributor: $DIST_KEY"
+
+# Passwörter vorab mit OpenSSL prüfen
+if command -v openssl >/dev/null; then
+  openssl pkcs12 -in "$CERT_DIR/author.p12" -passin "pass:$CERT_PASSWORD" -noout 2>/dev/null \
+    || die "Passwort passt nicht zu author.p12."
+  openssl pkcs12 -in "$DIST_KEY" -passin "pass:$DIST_PW" -noout 2>/dev/null \
+    || openssl pkcs12 -legacy -in "$DIST_KEY" -passin "pass:$DIST_PW" -noout 2>/dev/null \
+    || die "Passwort passt nicht zum Distributor-Zertifikat ($DIST_KEY)."
+  echo "  Passwörter geprüft: OK"
+fi
+
+PROFILES_XML="$HOME/tizen-studio-data/profile/jellyfin-kit-profiles.xml"
+mkdir -p "$(dirname "$PROFILES_XML")"
+cat > "$PROFILES_XML" <<XML
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<profiles active="$PROFILE" version="3.1">
+<profile name="$PROFILE">
+<profileitem ca="" distributor="0" key="$(xml_escape "$CERT_DIR/author.p12")" password="$(xml_escape "$CERT_PASSWORD")" rootca=""/>
+<profileitem ca="$(xml_escape "$DIST_CA")" distributor="1" key="$(xml_escape "$DIST_KEY")" password="$(xml_escape "$DIST_PW")" rootca=""/>
+<profileitem ca="" distributor="2" key="" password="" rootca=""/>
+</profile>
+</profiles>
+XML
+chmod 600 "$PROFILES_XML" 2>/dev/null || true
 
 # Die CLI signiert nur mit Profilen aus der in cli-config hinterlegten Datei.
-PROFILES_XML="$(printf '%s\n' "$add_out" | sed -n "s/.*Wrote to '\([^']*\)'.*/\1/p" | head -n1)"
-PROFILES_XML="${PROFILES_XML:-$HOME/tizen-studio-data/profile/profiles.xml}"
 tizen cli-config "profiles.path=$PROFILES_XML" >/dev/null 2>&1 \
   || warn "tizen cli-config profiles.path konnte nicht gesetzt werden."
 echo "  profiles.path = $PROFILES_XML"
 
-# Pfade aus dem Profil prüfen
-while read -r f; do
-  [ -e "$f" ] || warn "Im Profil referenzierte Datei fehlt: $f"
-done < <(grep -oE '(key|ca)="[^"]+"' "$PROFILES_XML" 2>/dev/null | sed -E 's/^(key|ca)="//; s/"$//' | sort -u || true)
-
 if ! tizen security-profiles list 2>/dev/null | grep -qw "$PROFILE"; then
   tizen security-profiles list 2>&1 | sed 's/^/  /' || true
   show_cli_log
-  die "Security-Profil '$PROFILE' wurde nicht angelegt (Passwort/Zertifikat prüfen, Log oben)."
+  die "Security-Profil '$PROFILE' wird von der Tizen-CLI nicht erkannt (Log oben)."
 fi
 echo "Security-Profil '$PROFILE' aktiv."
 

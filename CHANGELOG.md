@@ -6,6 +6,19 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-03
+
+### Behoben
+- Weiterhin `Invaild password` beim Signieren, obwohl Zertifikat und Passwort korrekt waren:
+  Die von `tizen security-profiles add` verschlüsselt abgelegten Passwörter konnte die CLI im
+  Container nicht wieder entschlüsseln. Das Security-Profil (`jellyfin-kit-profiles.xml`) wird
+  jetzt direkt mit Klartext-Passwörtern geschrieben und per `cli-config profiles.path` aktiviert.
+
+### Geändert
+- Passwörter von Autor- und Distributor-Zertifikat werden vor dem Signieren per OpenSSL geprüft.
+- Standard-Distributor-Zertifikat wird direkt im Tizen-Studio-Verzeichnis gesucht.
+- Warnung, wenn `/certificates` nicht als Volume eingebunden ist (Zertifikat ginge sonst verloren).
+
 ## [1.0.4] - 2026-12-03
 
 ### Behoben
@@ -75,7 +88,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...v1.0.2
