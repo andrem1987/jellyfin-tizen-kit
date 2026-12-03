@@ -6,6 +6,18 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-03
+
+### Geändert
+- Deutlichere Unterscheidung zwischen **IP des TVs** (`TV_IP`) und **IP des Rechners mit Docker**
+  (am TV als „Host PC IP“ einzutragen) – häufiger Fehler war, am TV die eigene TV-IP einzutragen.
+  - `install.sh`/`install.ps1` ermitteln die IP des Rechners, über die der TV erreicht wird
+    (`ip route get` bzw. `Find-NetRoute`), und zeigen vor dem Start an, was am TV einzutragen ist.
+  - Die ermittelte IP wird als `HOST_IP` an den Container übergeben und in den Fehlermeldungen
+    konkret genannt, inkl. Schritt-für-Schritt-Korrektur.
+  - README: Tabelle „zwei verschiedene IP-Adressen“, Beispiel und Warnhinweis;
+    `config.env.example` mit Hinweis bei `TV_IP`.
+
 ## [1.0.7] - 2026-12-03
 
 ### Geändert
@@ -109,7 +121,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.7...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.8...HEAD
+[1.0.8]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.4...v1.0.5

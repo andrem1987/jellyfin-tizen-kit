@@ -20,12 +20,25 @@ install.sh / install.cmd
 
 ## Einmalig: TV vorbereiten
 
-1. Rechner und TV im selben Netz. IP des **Rechners, auf dem Docker läuft**, notieren.
+Für den Developer Mode braucht man **zwei verschiedene IP-Adressen** – bitte nicht verwechseln:
+
+| | Wo wird sie eingetragen? | Woher? |
+|---|---|---|
+| **IP des TVs** | in `config.env` als `TV_IP` (bzw. beim Start abgefragt) | TV: Einstellungen → Allgemein → Netzwerk → Netzwerkstatus → IP-Einstellungen |
+| **IP des Rechners mit Docker** | **am TV** im Developer Mode als **„Host PC IP“** | zeigt `install.sh`/`install.cmd` beim Start an („Am TV als Host PC IP eintragen: …“) – oder `ip -4 addr` (Linux) / `ipconfig` (Windows) |
+
+> ⚠️ **Bei „Host PC IP“ gehört NICHT die IP des TVs hinein**, sondern die des Rechners bzw.
+> Servers, auf dem `install.sh`/`install.cmd` und Docker laufen. Der TV akzeptiert
+> Installationen nur von genau dieser IP.
+
+1. Rechner und TV im selben Netz.
 2. Am TV **Apps** öffnen, dann auf der Fernbedienung `1 2 3 4 5` eingeben
    (bei manchen Modellen im Apps-Menü über *Einstellungen*).
-3. **Developer Mode: On**, bei **Host PC IP** die IP des Rechners eintragen → OK.
-4. TV **komplett neu starten** (Netzstecker ziehen oder Power-Taste halten, bis das Logo kommt).
-5. IP des TVs notieren (Einstellungen → Allgemein → Netzwerk → Netzwerkstatus).
+3. **Developer Mode: On**, bei **Host PC IP** die **IP des Rechners mit Docker** eintragen
+   (Beispiel: Rechner `192.168.1.20`, TV `192.168.1.50` → am TV `192.168.1.20` eintragen) → OK.
+4. TV **kalt neu starten**: Netzstecker ca. 30 s ziehen oder Power-Taste halten, bis das
+   Samsung-Logo erscheint. Normales Ausschalten mit der Fernbedienung reicht nicht.
+5. Die **IP des TVs** in `config.env` als `TV_IP` eintragen.
 
 ## Einmalig: Docker
 
@@ -89,8 +102,8 @@ lässt sich nicht automatisieren, da es einen Browser-Login bei Samsung erforder
 | Meldung | Lösung |
 |---|---|
 | `Port 26101 ... NICHT erreichbar` | TV nach Aktivieren des Developer Mode **kalt** neu starten (Netzstecker 30 s ziehen); Firewall/VLAN prüfen. |
-| `Port 26101 ist offen, aber der TV lehnt ab` | „Host PC IP“ im Developer Mode muss die LAN-IP des Docker-Hosts sein (die Skript-Ausgabe zeigt die IPs). |
-| `Keine Verbindung zum TV` | Host-PC-IP im Developer Mode prüfen, TV kalt neu starten, Firewall/VLAN zwischen Rechner und TV prüfen (Port 26101). |
+| `Port 26101 ist offen, aber der TV lehnt ab` | Am TV ist bei „Host PC IP“ die falsche IP eingetragen – häufigster Fehler: die IP des TVs selbst. Richtig ist die IP des Rechners mit Docker, die das Skript als „Am TV als Host PC IP eintragen“ anzeigt. Danach TV kalt neu starten. |
+| `Keine Verbindung zum TV` | „Host PC IP“ am TV prüfen (IP des Rechners mit Docker, **nicht** die des TVs), TV kalt neu starten, Firewall/VLAN zwischen Rechner und TV prüfen (Port 26101). |
 | `install failed[118, -11] ... certificate not match` | Wird mit `AUTO_REINSTALL=1` automatisch gelöst; sonst Jellyfin am TV manuell deinstallieren. |
 | `install failed[118, -12]` / Zertifikat abgelehnt | Samsung-Zertifikat verwenden (siehe oben). |
 | Build bricht mit `JavaScript heap out of memory` / Exit 137 ab | Docker mehr RAM geben (Docker Desktop → Settings → Resources, mind. 6–8 GB). |

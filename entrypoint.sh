@@ -253,9 +253,14 @@ else
   warn "Port $SDB_PORT am TV ist NICHT erreichbar."
 fi
 
-# Lokale IPs anzeigen (bei --network host sind das die IPs des Docker-Hosts)
-local_ips="$(hostname -I 2>/dev/null || ip -4 -o addr show 2>/dev/null | awk '{print $4}' | tr '\n' ' ')"
-echo "  IPs dieses Containers/Hosts: ${local_ips:-unbekannt}"
+# IP des Docker-Hosts, die am TV als "Host PC IP" eingetragen sein muss
+if [ -z "${HOST_IP:-}" ] && command -v ip >/dev/null; then
+  cand="$(ip -4 route get "$TV_IP" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1)"
+  case "$cand" in 172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;; *) HOST_IP="$cand" ;; esac  # keine Docker-Bridge-IP
+fi
+HOST_IP_TXT="${HOST_IP:-die LAN-IP des Rechners, auf dem Docker läuft}"
+echo "  TV-IP:                                   $TV_IP"
+echo "  Am TV als 'Host PC IP' eingetragen sein: $HOST_IP_TXT  (NICHT $TV_IP)"
 
 sdb kill-server >/dev/null 2>&1 || true
 sdb start-server 2>&1 | sed 's/^/  /' || true
@@ -273,15 +278,19 @@ sdb devices
 if [ "$connected" != 1 ]; then
   if [ "$port_open" = 0 ]; then
     die "Port $SDB_PORT am TV ($TV_IP) ist nicht erreichbar. Ursachen:
+  - Developer Mode aus oder 'Host PC IP' falsch (richtig: $HOST_IP_TXT, NICHT $TV_IP),
   - Developer Mode nach dem Aktivieren nicht per Kaltstart übernommen
     (Netzstecker 30 s ziehen oder Power-Taste halten, bis das Samsung-Logo erscheint),
   - Firewall/VLAN-Trennung zwischen Docker-Host und TV,
   - Docker-Netz kollidiert mit dem Heimnetz (z. B. Bridge 192.168.x.x) – dann DOCKER_NETWORK=host verwenden."
   else
     die "Port $SDB_PORT ist offen, aber der TV lehnt die Verbindung ab.
-  Fast immer: Die 'Host PC IP' im Developer Mode des TVs ist nicht die IP, mit der die
-  Verbindung beim TV ankommt. Das ist die LAN-IP des Rechners/Servers, auf dem Docker läuft
-  (nicht die Container-IP, nicht eine VPN-/WSL-IP). Nach dem Ändern TV kalt neu starten."
+  Fast immer ist am TV die falsche 'Host PC IP' eingetragen – häufig die IP des TVs selbst.
+  So korrigieren:
+    1. Am TV: Apps -> 1 2 3 4 5 -> Developer Mode
+    2. Host PC IP = $HOST_IP_TXT
+       (NICHT die TV-IP $TV_IP, nicht eine Container-, VPN- oder WSL-IP)
+    3. TV kalt neu starten (Netzstecker ca. 30 s ziehen) und Script erneut ausführen."
   fi
 fi
 

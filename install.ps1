@@ -57,6 +57,21 @@ if (-not $TvIp -and -not $BuildOnly) {
     $TvIp = Read-Host 'IP-Adresse des Samsung-TVs (leer = nur bauen)'
 }
 
+# --- IP dieses PCs ermitteln, ueber die der TV erreicht wird ("Host PC IP") ---
+$HostIp = ''
+if ($TvIp) {
+    try {
+        $HostIp = (Find-NetRoute -RemoteIPAddress $TvIp -ErrorAction Stop |
+                   Where-Object { $_.IPAddress } | Select-Object -First 1).IPAddress
+    } catch { $HostIp = '' }
+    $shown = if ($HostIp) { $HostIp } else { '<IP dieses PCs, siehe ipconfig>' }
+    Write-Host ''
+    Write-Host "  IP des TVs (TV_IP):                     $TvIp"
+    Write-Host "  Am TV im Developer Mode als Host PC IP: $shown" -ForegroundColor Yellow
+    Write-Host '  (NICHT die IP des TVs eintragen! Danach TV kalt neu starten.)' -ForegroundColor Yellow
+    Write-Host ''
+}
+
 # --- passende jellyfin-web Version zur Server-Version ermitteln ---
 $WebRef    = Get-Cfg 'JELLYFIN_WEB_REF'
 $ServerUrl = Get-Cfg 'JELLYFIN_SERVER_URL'
@@ -103,6 +118,7 @@ $runArgs = @(
     '-e', "DISTRIBUTOR_PASSWORD=$(Get-Cfg 'DISTRIBUTOR_PASSWORD')",
     '-e', "AUTO_REINSTALL=$(Get-Cfg 'AUTO_REINSTALL' '1')",
     '-e', "LAUNCH_AFTER_INSTALL=$(Get-Cfg 'LAUNCH_AFTER_INSTALL' '1')",
+    '-e', "HOST_IP=$HostIp",
     $Image
 )
 if ($TvIp) { $runArgs += $TvIp }

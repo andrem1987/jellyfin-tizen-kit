@@ -42,6 +42,24 @@ if [ -z "$TV_IP" ] && [ "$BUILD_ONLY" = 0 ]; then
   read -r -p "IP-Adresse des Samsung-TVs (leer = nur bauen): " TV_IP
 fi
 
+# --- IP dieses Rechners ermitteln, über die der TV erreicht wird ("Host PC IP") ---
+HOST_IP=""
+if [ -n "$TV_IP" ]; then
+  if command -v ip >/dev/null; then
+    HOST_IP="$(ip -4 route get "$TV_IP" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1)"
+  elif command -v route >/dev/null && command -v ipconfig >/dev/null; then   # macOS
+    iface="$(route -n get "$TV_IP" 2>/dev/null | awk '/interface:/{print $2}')"
+    [ -n "$iface" ] && HOST_IP="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
+  fi
+  echo
+  echo "  ┌──────────────────────────────────────────────────────────────────────┐"
+  printf "  │ %-68s │\n" "IP des TVs (TV_IP):                     $TV_IP"
+  printf "  │ %-68s │\n" "Am TV im Developer Mode als Host PC IP: ${HOST_IP:-<IP dieses Rechners>}"
+  printf "  │ %-68s │\n" "(NICHT die IP des TVs eintragen! Danach TV kalt neu starten.)"
+  echo "  └──────────────────────────────────────────────────────────────────────┘"
+  echo
+fi
+
 # --- passende jellyfin-web Version zur Server-Version ermitteln ---
 if [ -z "${JELLYFIN_WEB_REF:-}" ] && [ -n "${JELLYFIN_SERVER_URL:-}" ]; then
   echo "==> Ermittle Jellyfin-Server-Version von ${JELLYFIN_SERVER_URL%/}"
@@ -90,4 +108,5 @@ docker run --rm -it --platform linux/amd64 \
   -e DISTRIBUTOR_PASSWORD="${DISTRIBUTOR_PASSWORD:-}" \
   -e AUTO_REINSTALL="${AUTO_REINSTALL:-1}" \
   -e LAUNCH_AFTER_INSTALL="${LAUNCH_AFTER_INSTALL:-1}" \
+  -e HOST_IP="$HOST_IP" \
   "$IMAGE" ${TV_IP:+"$TV_IP"}
