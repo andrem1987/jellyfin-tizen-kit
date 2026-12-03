@@ -76,6 +76,23 @@ ensure_legacy_p12() {
   echo "  $(basename "$file") umgewandelt (Original: $(basename "$file").orig)"
 }
 
+# Auffälliger Hinweis-Kasten (gelb)
+notice_box() {   # ohne rechten Rand: Umlaute würden die Ausrichtung sonst verschieben
+  local line bar="════════════════════════════════════════════════════════════════════════"
+  printf '\n\033[1;33m  ╔%s\033[0m\n' "$bar"
+  for line in "$@"; do
+    printf '\033[1;33m  ║\033[0m %s\n' "$line"
+  done
+  printf '\033[1;33m  ╚%s\033[0m\n\n' "$bar"
+}
+
+# SHA-256-Fingerprint des Autor-Zertifikats (zum Wiedererkennen)
+cert_fingerprint() {
+  command -v openssl >/dev/null || return 0
+  openssl pkcs12 -in "$CERT_DIR/author.p12" -passin "pass:$CERT_PASSWORD" -nokeys 2>/dev/null \
+    | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//' | cut -c1-23
+}
+
 command -v tizen >/dev/null || die "tizen-CLI nicht im PATH gefunden."
 TIZEN_BIN="$(readlink -f "$(command -v tizen)")"
 TIZEN_STUDIO="${TIZEN_BIN%/tools/ide/bin/tizen}"
@@ -111,6 +128,7 @@ fi
 if [ -f "$CERT_DIR/author.p12" ]; then
   [ -n "${CERT_PASSWORD:-}" ] || die "author.p12 gefunden, aber kein Passwort (CERT_PASSWORD oder certificates/password.txt)."
   echo "Verwende vorhandenes Autor-Zertifikat: certificates/author.p12"
+  CERT_NEW=0
 else
   echo "Kein author.p12 vorhanden – erzeuge ein neues Tizen-Autor-Zertifikat."
   CERT_PASSWORD="${CERT_PASSWORD:-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')}"
@@ -123,10 +141,24 @@ else
   cp "$generated" "$CERT_DIR/author.p12"
   printf '%s\n' "$CERT_PASSWORD" > "$CERT_DIR/password.txt"
   chmod 600 "$CERT_DIR/author.p12" "$CERT_DIR/password.txt" 2>/dev/null || true
-  echo "Gespeichert: certificates/author.p12 + certificates/password.txt (gut aufheben – für Updates nötig!)"
+  CERT_NEW=1
+  notice_box \
+    "NEUES SIGNIER-ZERTIFIKAT ERZEUGT – BITTE SICHERN" \
+    "" \
+    "  certificates/author.p12     (Zertifikat)" \
+    "  certificates/password.txt   (Passwort dazu, wird automatisch gelesen)" \
+    "" \
+    "Der TV merkt sich dieses Zertifikat. Updates müssen damit signiert sein." \
+    "Geht der Ordner verloren, wird beim nächsten Update die App gelöscht und" \
+    "neu installiert (Server-Login und App-Einstellungen gehen verloren)." \
+    "" \
+    "=> Ordner 'certificates' zusammen sichern (Backup, Passwortmanager o. ä.)." \
+    "   Nicht ins Git-Repo committen (steht in .gitignore)."
 fi
 
 ensure_legacy_p12 "$CERT_DIR/author.p12" "$CERT_PASSWORD"
+CERT_FP="$(cert_fingerprint || true)"
+[ -n "$CERT_FP" ] && echo "  Zertifikat-Fingerprint (SHA-256, gekürzt): $CERT_FP"
 [ -f "$CERT_DIR/distributor.p12" ] && ensure_legacy_p12 "$CERT_DIR/distributor.p12" "${DISTRIBUTOR_PASSWORD:-$CERT_PASSWORD}"
 
 # Security-Profil
@@ -236,6 +268,9 @@ APP_ID="$(sed -n 's/.*<tizen:application[^>]*id="\([^"]*\)".*/\1/p' "$WORK_DIR/c
 
 if [ -z "$TV_IP" ]; then
   log "Keine TV-IP angegeben – nur gebaut, nicht installiert."
+  [ "${CERT_NEW:-0}" = 1 ] && notice_box \
+    "ERINNERUNG: Ordner 'certificates' sichern!" \
+    "Ohne author.p12 + password.txt sind Updates nur per Neuinstallation möglich."
   exit 0
 fi
 
@@ -316,7 +351,8 @@ out="$(install_app)"; echo "$out"
 
 if ! grep -qi "successfully installed" <<<"$out"; then
   if grep -qiE "certificate (not match|mismatch)|-11\]" <<<"$out" && [ "$AUTO_REINSTALL" = 1 ] && [ -n "$APP_ID" ]; then
-    warn "Vorhandene Jellyfin-App ist mit einem anderen Zertifikat signiert."
+    warn "Vorhandene Jellyfin-App ist mit einem anderen Zertifikat signiert"
+    warn "(z. B. weil der Ordner 'certificates' verloren ging oder die App anders installiert wurde)."
     warn "Deinstalliere $APP_ID und installiere neu (Server-Login muss danach neu eingegeben werden)."
     tizen uninstall -p "$APP_ID" -t "$TV_NAME" || true
     out="$(install_app)"; echo "$out"
@@ -332,3 +368,6 @@ fi
 
 sdb disconnect "$TV_IP" >/dev/null 2>&1 || true
 log "Fertig – Jellyfin ist auf dem TV installiert."
+[ "${CERT_NEW:-0}" = 1 ] && notice_box \
+  "ERINNERUNG: Ordner 'certificates' sichern!" \
+  "Ohne author.p12 + password.txt sind Updates nur per Neuinstallation möglich."

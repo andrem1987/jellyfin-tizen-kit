@@ -74,12 +74,29 @@ ein Branch/Tag fest vorgeben.
 
 ## Zertifikate
 
-Beim ersten Lauf wird automatisch ein Tizen-Autor-Zertifikat erzeugt und in
-`certificates/author.p12` + `certificates/password.txt` gespeichert.
-**Diesen Ordner aufheben** – Updates müssen mit demselben Zertifikat signiert sein,
-sonst meldet der TV `Author certificate not match`. In dem Fall deinstalliert das Script
-die alte App automatisch und installiert neu (`AUTO_REINSTALL=1`); nur der Server-Login
-muss dann neu eingegeben werden.
+> ⚠️ **Wichtig: Ordner `certificates/` sichern!**
+>
+> Beim ersten Lauf erzeugt das Script ein Signier-Zertifikat mit zufälligem Passwort:
+>
+> | Datei | Inhalt |
+> |---|---|
+> | `certificates/author.p12` | das Zertifikat, mit dem die App signiert wird |
+> | `certificates/password.txt` | das Passwort dazu – wird bei jedem Lauf automatisch gelesen |
+>
+> Das Passwort muss man sich nicht merken, aber **beide Dateien gehören zusammen** und
+> sollten gesichert werden (Backup, Passwortmanager o. ä.). Sie stehen in `.gitignore` und
+> dürfen nicht ins Repository.
+
+**Warum?** Der TV merkt sich bei der Installation das Zertifikat. Updates müssen mit demselben
+Zertifikat signiert sein, sonst meldet der TV `Author certificate not match`.
+
+**Was passiert, wenn der Ordner verloren geht?** Nichts geht kaputt, aber: Mit `AUTO_REINSTALL=1`
+(Default) deinstalliert das Script die alte App und installiert sie neu – der Server-Login und
+die Einstellungen der App gehen dabei verloren. Mit `AUTO_REINSTALL=0` bricht das Update ab und
+die App muss am TV manuell deinstalliert werden.
+
+Das Script zeigt bei jedem Lauf einen gekürzten SHA-256-Fingerprint des Zertifikats an – so lässt
+sich erkennen, ob nach einer Wiederherstellung wieder dasselbe Zertifikat verwendet wird.
 
 ### Samsung-Zertifikat (nur falls der TV das Standard-Zertifikat ablehnt)
 

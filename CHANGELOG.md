@@ -6,6 +6,17 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-03
+
+### Geändert
+- Hinweis zum Sichern des Signier-Zertifikats deutlich hervorgehoben:
+  - auffälliger Hinweiskasten, wenn ein neues Zertifikat erzeugt wird, mit Erklärung der Folgen
+    (Neuinstallation inkl. Verlust von Server-Login/Einstellungen, falls der Ordner verloren geht),
+  - Erinnerung am Ende des Laufs,
+  - gekürzter SHA-256-Fingerprint des Zertifikats bei jedem Lauf,
+  - bei Zertifikatskonflikt Hinweis auf die mögliche Ursache.
+- README: Abschnitt „Zertifikate“ mit Warnkasten, Tabelle der beiden Dateien und den Folgen eines Verlusts.
+
 ## [1.0.8] - 2026-12-03
 
 ### Geändert
@@ -121,7 +132,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.8...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.9...HEAD
+[1.0.9]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.5...v1.0.6
