@@ -6,6 +6,19 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-03
+
+### Behoben
+- `tizen package` schlug fehl, weil die CLI das neue Security-Profil nicht kannte:
+  nach `security-profiles add` wird jetzt `tizen cli-config "profiles.path=…"` auf die
+  geschriebene `profiles.xml` gesetzt.
+- Im Basis-Image liegt Tizen Studio unter `/tizen-studio`, das Standard-Distributor-Zertifikat
+  wird aber unter `$HOME/tizen-studio` erwartet – es wird jetzt ein Symlink angelegt.
+
+### Geändert
+- Im Profil referenzierte Zertifikatsdateien werden auf Existenz geprüft.
+- `cli.log` wird auch unter `/tizen-studio`, `/tmp` und im Arbeitsverzeichnis gesucht.
+
 ## [1.0.2] - 2026-12-03
 
 ### Geändert
@@ -48,7 +61,8 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 - `config.env.example`, `README.md` mit TV-Vorbereitung, Zertifikaten und Fehlerbehebung.
 - `.gitattributes` (LF für Shell-Skripte, CRLF für Windows-Skripte), `.gitignore`, `.dockerignore`.
 
-[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/andrem1987/jellyfin-tizen-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/andrem1987/jellyfin-tizen-kit/releases/tag/v1.0.0

@@ -37,7 +37,8 @@ die()  { printf '\n\033[1;31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
 # letzte Zeilen des tizen-CLI-Logs ausgeben (Fehlerdetails stehen nur dort)
 show_cli_log() {
   local f
-  f="$(find / -xdev -type f -name cli.log -path '*tools/ide*' 2>/dev/null | head -n1 || true)"
+  f="$(find /tizen-studio /home /root /tmp "$PWD" -type f -name 'cli.log' 2>/dev/null \
+        | xargs -r ls -t 2>/dev/null | head -n1 || true)"
   if [ -n "$f" ]; then
     printf '\n----- %s (letzte 60 Zeilen) -----\n' "$f" >&2
     tail -n 60 "$f" >&2
@@ -48,7 +49,17 @@ show_cli_log() {
 }
 
 command -v tizen >/dev/null || die "tizen-CLI nicht im PATH gefunden."
-echo "Tizen-CLI: $(command -v tizen)  (User: $(id -un), HOME: $HOME)"
+TIZEN_BIN="$(readlink -f "$(command -v tizen)")"
+TIZEN_STUDIO="${TIZEN_BIN%/tools/ide/bin/tizen}"
+echo "Tizen-CLI: $TIZEN_BIN  (Tizen Studio: $TIZEN_STUDIO, User: $(id -un), HOME: $HOME)"
+
+# Die CLI erwartet Tizen Studio teils unter $HOME/tizen-studio (z. B. für das
+# Standard-Distributor-Zertifikat). Liegt es woanders, per Symlink verfügbar machen.
+if [ ! -e "$HOME/tizen-studio" ] && [ -d "$TIZEN_STUDIO" ]; then
+  ln -s "$TIZEN_STUDIO" "$HOME/tizen-studio" 2>/dev/null \
+    && echo "Symlink angelegt: $HOME/tizen-studio -> $TIZEN_STUDIO" \
+    || warn "Konnte $HOME/tizen-studio nicht anlegen."
+fi
 command -v sdb   >/dev/null || die "sdb nicht im PATH gefunden."
 
 [ -f "$SRC_DIR/.buildinfo" ] && { log "Build-Info"; cat "$SRC_DIR/.buildinfo"; }
@@ -87,7 +98,21 @@ else
   echo "Verwende Standard-Tizen-Distributor-Zertifikat."
 fi
 # tizen-CLI liefert auch bei Fehlern oft Exit 0 -> Ausgabe zeigen und Ergebnis prüfen
-tizen security-profiles add "${profile_args[@]}" 2>&1 | sed 's/^/  /' || true
+add_out="$(tizen security-profiles add "${profile_args[@]}" 2>&1 || true)"
+printf '%s\n' "$add_out" | sed 's/^/  /'
+
+# Die CLI signiert nur mit Profilen aus der in cli-config hinterlegten Datei.
+PROFILES_XML="$(printf '%s\n' "$add_out" | sed -n "s/.*Wrote to '\([^']*\)'.*/\1/p" | head -n1)"
+PROFILES_XML="${PROFILES_XML:-$HOME/tizen-studio-data/profile/profiles.xml}"
+tizen cli-config "profiles.path=$PROFILES_XML" >/dev/null 2>&1 \
+  || warn "tizen cli-config profiles.path konnte nicht gesetzt werden."
+echo "  profiles.path = $PROFILES_XML"
+
+# Pfade aus dem Profil prüfen
+while read -r f; do
+  [ -e "$f" ] || warn "Im Profil referenzierte Datei fehlt: $f"
+done < <(grep -oE '(key|ca)="[^"]+"' "$PROFILES_XML" 2>/dev/null | sed -E 's/^(key|ca)="//; s/"$//' | sort -u || true)
+
 if ! tizen security-profiles list 2>/dev/null | grep -qw "$PROFILE"; then
   tizen security-profiles list 2>&1 | sed 's/^/  /' || true
   show_cli_log
